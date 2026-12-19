@@ -1,0 +1,35 @@
+import 'dotenv/config'; // must be the first import, so .env is loaded before other files read it
+import express from 'express';
+import cors from 'cors';
+import supabase from './config/supabase.js';
+import { notFound, errorHandler } from './middleware/errorHandler.js';
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Middleware: runs on every request before it reaches your routes
+app.use(cors({ origin: process.env.CLIENT_URL }));
+app.use(express.json()); // reads JSON request bodies into req.body
+
+// Routes
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', time: new Date().toISOString() });
+});
+
+// Checks that the server can reach the database
+app.get('/api/health/db', async (req, res) => {
+  const { count, error } = await supabase
+    .from('listings')
+    .select('id', { count: 'exact', head: true }); // count rows without fetching them
+  if (error) throw error; // Express 5 sends this to errorHandler
+  res.json({ database: 'connected', listings: count });
+});
+
+// These go after all routes
+app.use(notFound);
+app.use(errorHandler);
+
+// Start the server
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});
