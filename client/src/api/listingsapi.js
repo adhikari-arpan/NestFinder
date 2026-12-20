@@ -3,7 +3,7 @@
 // Every function returns data already reshaped to match the exact JS shape
 
 import supabase from '../../db/supabaseClient';
-import { apiGet } from './http';
+import { apiGet, apiPost, apiPatch, apiDelete } from './http';
 
 const IMAGE_BUCKET = 'listing-images';
 const AVATAR_BUCKET = 'avatars';
@@ -169,29 +169,15 @@ export async function deleteListing(id) {
 // ------------------------------------------------------------
 // Saved listings
 // ------------------------------------------------------------
-export async function fetchSavedListingIds(userId) {
-  const { data, error } = await supabase
-    .from('saved_listings')
-    .select('listing_id')
-    .eq('user_id', userId);
-  if (error) throw error;
-  return data.map((r) => r.listing_id);
+// userId is no longer needed: the server knows who you are from your token.
+export async function fetchSavedListingIds() {
+  return apiGet('/api/saved');
 }
 
-export async function toggleSavedListing(userId, listingId, isCurrentlySaved) {
-  if (isCurrentlySaved) {
-    const { error } = await supabase
-      .from('saved_listings')
-      .delete()
-      .eq('user_id', userId)
-      .eq('listing_id', listingId);
-    if (error) throw error;
-  } else {
-    const { error } = await supabase
-      .from('saved_listings')
-      .insert({ user_id: userId, listing_id: listingId });
-    if (error) throw error;
-  }
+export async function toggleSavedListing(_userId, listingId, isCurrentlySaved) {
+  const path = `/api/saved/${encodeURIComponent(listingId)}`;
+  if (isCurrentlySaved) await apiDelete(path);
+  else await apiPost(path);
 }
 
 // ------------------------------------------------------------
@@ -230,37 +216,22 @@ export async function replyToInquiry(inquiryId, replyText) {
 // ------------------------------------------------------------
 // Notifications
 // ------------------------------------------------------------
-export async function fetchNotifications(userId) {
-  const { data, error } = await supabase
-    .from('notifications')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data;
+export async function fetchNotifications() {
+  return apiGet('/api/notifications');
 }
 
-export async function addNotification(userId, title, message, type = 'info') {
-  const { error } = await supabase
-    .from('notifications')
-    .insert({ user_id: userId, title, message, type });
-  if (error) throw error;
+// Creates a notification for the logged-in user and returns the saved row.
+// (The server ignores userId: you can only notify yourself from the browser.)
+export async function addNotification(_userId, title, message, type = 'info') {
+  return apiPost('/api/notifications', { title, message, type });
 }
 
 export async function markNotificationRead(notificationId) {
-  const { error } = await supabase
-    .from('notifications')
-    .update({ read: true })
-    .eq('id', notificationId);
-  if (error) throw error;
+  await apiPatch(`/api/notifications/${encodeURIComponent(notificationId)}/read`);
 }
 
-export async function clearAllNotifications(userId) {
-  const { error } = await supabase
-    .from('notifications')
-    .delete()
-    .eq('user_id', userId);
-  if (error) throw error;
+export async function clearAllNotifications() {
+  await apiDelete('/api/notifications');
 }
 
 // Fan out a notification to every admin — used for events admins need to
@@ -305,20 +276,12 @@ export async function setUserSuspended(userId, suspended) {
 }
 
 // ------------------------------------------------------------
-// Self-service profile edit — a plain update (not an RPC) is fine here
-// since profiles' RLS already allows a user to edit their own row.
-// Deliberately only accepts name/phone: role, is_verified, kyc_status, and
-// is_suspended must stay admin/server-controlled.
+// Self-service profile edit (PATCH /api/me). The server only accepts
+// name/phone: role, is_verified, kyc_status and is_suspended stay
+// admin/server-controlled.
 // ------------------------------------------------------------
-export async function updateOwnProfile(userId, { name, phone }) {
-  const { data, error } = await supabase
-    .from('profiles')
-    .update({ name, phone })
-    .eq('id', userId)
-    .select()
-    .single();
-  if (error) throw error;
-  return data;
+export async function updateOwnProfile(_userId, { name, phone }) {
+  return apiPatch('/api/me', { name, phone });
 }
 
 // ------------------------------------------------------------
