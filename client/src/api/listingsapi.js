@@ -183,34 +183,23 @@ export async function toggleSavedListing(_userId, listingId, isCurrentlySaved) {
 // ------------------------------------------------------------
 // Inquiries
 // ------------------------------------------------------------
-export async function sendInquiry(listingId, details, tenantId = null) {
-  const { error } = await supabase.from('inquiries').insert({
-    listing_id: listingId,
-    tenant_id: tenantId,
-    tenant_name: details.name,
-    tenant_email: details.email,
-    tenant_phone: details.phone,
+// tenantId is no longer sent: the server takes it from your token (if any).
+export async function sendInquiry(listingId, details) {
+  await apiPost('/api/inquiries', {
+    listingId,
+    name: details.name,
+    email: details.email,
+    phone: details.phone,
     message: details.message,
   });
-  if (error) throw error;
 }
 
-export async function fetchInquiriesForLandlord(landlordId) {
-  const { data, error } = await supabase
-    .from('inquiries')
-    .select('*, listings!inner(landlord_id, title)')
-    .eq('listings.landlord_id', landlordId)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data;
+export async function fetchInquiriesForLandlord() {
+  return apiGet('/api/inquiries/landlord');
 }
 
 export async function replyToInquiry(inquiryId, replyText) {
-  const { error } = await supabase
-    .from('inquiries')
-    .update({ status: 'replied', reply_text: replyText })
-    .eq('id', inquiryId);
-  if (error) throw error;
+  await apiPatch(`/api/inquiries/${encodeURIComponent(inquiryId)}/reply`, { replyText });
 }
 
 // ------------------------------------------------------------

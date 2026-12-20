@@ -558,7 +558,7 @@ export const AppContextProvider = ({ children }) => {
   // ------------------------------------------------------------
   const sendInquiry = async (listingId, messageDetails) => {
     try {
-      await api.sendInquiry(listingId, messageDetails, currentUser?.id || null);
+      await api.sendInquiry(listingId, messageDetails);
       if (currentUser) {
         pushNotification(
           currentUser.id,
@@ -590,7 +590,7 @@ export const AppContextProvider = ({ children }) => {
   const loadLandlordInquiries = useCallback(async () => {
     if (!currentUser) return;
     try {
-      const data = await api.fetchInquiriesForLandlord(currentUser.id);
+      const data = await api.fetchInquiriesForLandlord();
       setInquiries(data);
     } catch (err) {
       console.error("Failed to load inquiries:", err.message);
