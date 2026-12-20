@@ -5,8 +5,6 @@
 import supabase from '../../db/supabaseClient';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from './http';
 
-const AVATAR_BUCKET = 'avatars';
-
 // ------------------------------------------------------------
 // Read listings: served by the Express API (server/src/routes/listings.js),
 // which runs the query and maps rows to the UI shape on the server.
@@ -42,10 +40,6 @@ export async function createListing(formData) {
   for (const file of formData.images || []) body.append('images', file);
   return apiPost('/api/listings', body);
 }
-
-
-
-
 
 // formData.images mixes existing photo URLs (strings) and new File objects.
 export async function updateListing(id, formData) {
@@ -135,22 +129,6 @@ export async function clearAllNotifications() {
   await apiDelete('/api/notifications');
 }
 
-// Fan out a notification to every admin — used for events admins need to
-// act on (new listing pending moderation, new KYC pending review).
-export async function notifyAdmins(title, message, type = 'info') {
-  const { data: admins, error: fetchError } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('role', 'admin');
-  if (fetchError) throw fetchError;
-  if (!admins?.length) return;
-
-  const { error } = await supabase
-    .from('notifications')
-    .insert(admins.map((a) => ({ user_id: a.id, title, message, type })));
-  if (error) throw error;
-}
-
 // ------------------------------------------------------------
 // Admin: users
 // ------------------------------------------------------------
@@ -192,41 +170,14 @@ export async function updateOwnProfile(_userId, { name, phone }) {
 // the path itself never changes and browsers/CDNs would otherwise keep
 // showing the old image after an overwrite.
 // ------------------------------------------------------------
-export async function uploadAvatar(userId, blob) {
-  const path = `${userId}/avatar.jpg`;
-  const { error: uploadError } = await supabase.storage
-    .from(AVATAR_BUCKET)
-    .upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
-  if (uploadError) throw uploadError;
-
-  const { data: publicUrlData } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path);
-  const avatar_url = `${publicUrlData.publicUrl}?v=${Date.now()}`;
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .update({ avatar_url })
-    .eq('id', userId)
-    .select()
-    .single();
-  if (error) throw error;
-  return data;
+export async function uploadAvatar(_userId, blob) {
+  const body = new FormData();
+  body.append('avatar', blob, 'avatar.jpg');
+  return apiPost('/api/me/avatar', body);
 }
 
-export async function deleteAvatar(userId) {
-  try {
-    await supabase.storage.from(AVATAR_BUCKET).remove([`${userId}/avatar.jpg`]);
-  } catch (err) {
-    console.warn('Could not remove avatar from storage:', err.message);
-  }
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .update({ avatar_url: null })
-    .eq('id', userId)
-    .select()
-    .single();
-  if (error) throw error;
-  return data;
+export async function deleteAvatar() {
+  return apiDelete('/api/me/avatar');
 }
 
 // ------------------------------------------------------------
