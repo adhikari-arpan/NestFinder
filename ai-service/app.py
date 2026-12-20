@@ -19,7 +19,14 @@ app = Flask(__name__)
 CORS(app)  # allow requests from the Vite dev server (localhost:5173/3000)
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
-SUPABASE_KEY = os.environ.get("SUPABASE_ANON_KEY")
+# The service-role key lets this service keep reading listings after the
+# database stops accepting the public anon key (RLS lockdown). It bypasses
+# RLS, so it must stay server-side, like in server/.env. The anon key is
+# only a fallback for older setups.
+SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
+if not os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
+    print("Warning: SUPABASE_SERVICE_ROLE_KEY is not set; using the anon key, "
+          "which stops working once RLS is locked down.")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 # Loaded once at process startup. This is the expensive step (downloads

@@ -65,12 +65,14 @@ Create a `.env` file in `ai-service/` (this is git-ignored) with:
 
 ```env
 SUPABASE_URL=your-supabase-project-url
-SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 ```
 
-These can be the same values used in `client/.env` (`VITE_SUPABASE_URL` /
-`VITE_SUPABASE_ANON_KEY`) — same project, just without the `VITE_` prefix
-since this isn't a Vite app.
+Use the same values as `server/.env`. The service-role key is needed
+because the database no longer lets the public anon key read tables
+directly. It bypasses Row Level Security, so never put it in the client
+or commit it. This service is called by the Express server
+(`POST /api/recommend`), which finds it through `AI_SERVICE_URL`.
 
 ```bash
 # 4. Run the service
