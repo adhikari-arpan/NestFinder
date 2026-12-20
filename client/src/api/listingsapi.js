@@ -374,11 +374,14 @@ export async function deleteAvatar(userId) {
 // lets signupUser give a clear message in the common case instead.
 // ------------------------------------------------------------
 export async function checkPhoneExists(phone) {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('phone', phone)
-    .limit(1);
-  if (error) throw error;
-  return (data?.length || 0) > 0;
+  const { exists } = await apiGet(`/api/auth/phone-exists?phone=${encodeURIComponent(phone)}`);
+  return exists;
+}
+
+// ------------------------------------------------------------
+// The logged-in user's profile, from the token the http helper attaches.
+// Throws an error with code 'ACCOUNT_SUSPENDED' for suspended accounts.
+// ------------------------------------------------------------
+export async function fetchMyProfile() {
+  return apiGet('/api/me');
 }
