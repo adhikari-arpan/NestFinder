@@ -12,6 +12,7 @@ import inquiriesRouter from './routes/inquiries.js';
 import kycRouter from './routes/kyc.js';
 import paymentsRouter from './routes/payments.js';
 import adminRouter from './routes/admin.js';
+import aiRouter from './routes/ai.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -43,6 +44,7 @@ app.use('/api/inquiries', inquiriesRouter);
 app.use('/api/kyc', kycRouter);
 app.use('/api/payments', paymentsRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api/recommend', aiRouter);
 
 // These go after all routes
 app.use(notFound);
