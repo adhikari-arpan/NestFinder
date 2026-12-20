@@ -3,89 +3,21 @@
 // Every function returns data already reshaped to match the exact JS shape
 
 import supabase from '../../db/supabaseClient';
+import { apiGet } from './http';
 
 const IMAGE_BUCKET = 'listing-images';
 const AVATAR_BUCKET = 'avatars';
 
 // ------------------------------------------------------------
-// Helpers: DB row -> UI shape (mirrors your original mock object)
-// ------------------------------------------------------------
-function mapListingRow(row) {
-  return {
-    id: row.id,
-    title: row.title,
-    description: row.description,
-    price: row.price,
-    type: row.type,
-    sharing: row.sharing,
-    location: row.location,
-    city: row.city,
-    latitude: row.latitude,
-    longitude: row.longitude,
-    images: (row.listing_images || [])
-      .slice()
-      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-      .map((img) => img.url)
-      .filter(Boolean),
-    amenities: row.amenities || [],
-    landlord: row.profiles
-      ? {
-        name: row.profiles.name,
-        phone: row.profiles.phone,
-        email: row.profiles.email,
-        verified: row.profiles.is_verified,
-      }
-      : null,
-    rating: row.rating ?? 0,
-    reviews: (row.reviews || []).map((r) => ({
-      author: r.profiles?.name || 'Anonymous',
-      rating: r.rating,
-      comment: r.comment,
-    })),
-    status: row.status,
-    featured: row.featured,
-    views: row.views,
-    createdAt: row.created_at,
-    verifiedAt: row.verified_at,
-  };
-}
-
-// PostGIS geography(Point) comes back from PostgREST as GeoJSON when selected
-// as geojson, or you can just select lat/long separately via a generated
-// column. Simplest: store lat/long as plain columns too? -> see note below.
-
-// ------------------------------------------------------------
-// Fetch all listings (with images, landlord, reviews)
+// Read listings: served by the Express API (server/src/routes/listings.js),
+// which runs the query and maps rows to the UI shape on the server.
 // ------------------------------------------------------------
 export async function fetchListings() {
-  const { data, error } = await supabase
-    .from('listings_with_rating')
-    .select(`
-      *,
-      listing_images ( url, sort_order ),
-      reviews ( rating, comment, profiles ( name ) ),
-      profiles!listings_landlord_id_fkey ( name, phone, email, is_verified )
-    `)
-    .order('created_at', { ascending: false });
-
-  if (error) throw error;
-  return data.map(mapListingRow);
+  return apiGet('/api/listings');
 }
 
 export async function fetchListingById(id) {
-  const { data, error } = await supabase
-    .from('listings_with_rating')
-    .select(`
-      *,
-      listing_images ( url, sort_order ),
-      reviews ( rating, comment, profiles ( name ) ),
-      profiles!listings_landlord_id_fkey ( name, phone, email, is_verified )
-    `)
-    .eq('id', id)
-    .single();
-
-  if (error) throw error;
-  return mapListingRow(data);
+  return apiGet(`/api/listings/${encodeURIComponent(id)}`);
 }
 
 // ------------------------------------------------------------
