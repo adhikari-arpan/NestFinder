@@ -384,18 +384,10 @@ export const AppContextProvider = ({ children }) => {
   // ------------------------------------------------------------
   const pushNotification = async (userId, title, message, type = "info") => {
     try {
-      await api.addNotification(userId, title, message, type);
-      setNotifications((prev) => [
-        {
-          id: Date.now(),
-          title,
-          message,
-          type,
-          read: false,
-          created_at: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
+      // The server returns the saved row, so the list gets its real id
+      // (needed later to mark it as read).
+      const saved = await api.addNotification(userId, title, message, type);
+      setNotifications((prev) => [saved, ...prev]);
     } catch (err) {
       console.error("Failed to save notification:", err.message);
     }
