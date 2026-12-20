@@ -467,7 +467,7 @@ export const AppContextProvider = ({ children }) => {
         message: "Complete KYC verification to post listings.",
       };
     try {
-      const newListing = await api.createListing(formData, currentUser.id);
+      const newListing = await api.createListing(formData);
       setListings((prev) => [newListing, ...prev]);
       pushNotification(
         currentUser.id,
@@ -475,15 +475,7 @@ export const AppContextProvider = ({ children }) => {
         `Your room "${newListing.title}" is pending admin moderation.`,
         "listing",
       );
-      try {
-        await api.notifyAdmins(
-          "New Listing Pending Review",
-          `"${newListing.title}" was submitted by ${currentUser.name} and needs moderation.`,
-          "listing",
-        );
-      } catch (err) {
-        console.error("Failed to notify admins of new listing:", err.message);
-      }
+      // The server notifies admins about the new listing itself.
       return { success: true, listing: newListing };
     } catch (err) {
       console.error("Failed to create listing:", err.message);

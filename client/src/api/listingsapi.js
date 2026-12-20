@@ -3,9 +3,8 @@
 // Every function returns data already reshaped to match the exact JS shape
 
 import supabase from '../../db/supabaseClient';
-import { apiGet, apiPost, apiPatch, apiDelete } from './http';
+import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from './http';
 
-const IMAGE_BUCKET = 'listing-images';
 const AVATAR_BUCKET = 'avatars';
 
 // ------------------------------------------------------------
@@ -25,114 +24,40 @@ export async function fetchListingById(id) {
 // formData: { title, description, price, type, sharing, location, city,
 //             latitude, longitude, amenities: [], images: [File, ...] }
 // ------------------------------------------------------------
-export async function createListing(formData, landlordId) {
-  // 1. Insert the listing row itself.
-  //    lat/long are turned into a PostGIS point via an RPC-free trick:
-  //    we send WKT text and cast it in SQL, using `st_point`.
-  const { data: listing, error: listingError } = await supabase
-    .from('listings')
-    .insert({
-      landlord_id: landlordId,
-      title: formData.title,
-      description: formData.description,
-      price: Number(formData.price),
-      type: formData.type,
-      sharing: formData.sharing,
-      location: formData.location,
-      city: formData.city,
-      geom: `SRID=4326;POINT(${formData.longitude} ${formData.latitude})`,
-      amenities: formData.amenities || [],
-    })
-    .select()
-    .single();
-
-  if (listingError) throw listingError;
-
-  // 2. Upload images to Storage, then insert URLs into listing_images.
-  if (formData.images?.length) {
-    const uploadedUrls = await uploadListingImages(listing.id, formData.images);
-    const imageRows = uploadedUrls.map((url, i) => ({
-      listing_id: listing.id,
-      url,
-      sort_order: i,
-    }));
-    const { error: imgError } = await supabase.from('listing_images').insert(imageRows);
-    if (imgError) throw imgError;
+// Listing forms are sent as multipart/form-data so photos can travel with
+// the text fields. Arrays are sent as JSON text.
+function listingFormData(formData) {
+  const body = new FormData();
+  for (const key of ['title', 'description', 'price', 'type', 'sharing', 'location', 'city', 'latitude', 'longitude']) {
+    body.append(key, formData[key] ?? '');
   }
-
-  return fetchListingById(listing.id);
+  body.append('amenities', JSON.stringify(formData.amenities || []));
+  return body;
 }
 
-export async function uploadListingImages(listingId, files) {
-  const urls = [];
-  for (const file of files) {
-    const path = `${listingId}/${Date.now()}-${file.name}`;
-    const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, file);
-    if (error) throw error;
-    const { data } = supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path);
-    urls.push(data.publicUrl);
-  }
-  return urls;
+// landlordId is no longer sent: the server takes it from your token.
+// The server also uploads the photos and notifies admins.
+export async function createListing(formData) {
+  const body = listingFormData(formData);
+  for (const file of formData.images || []) body.append('images', file);
+  return apiPost('/api/listings', body);
 }
 
-function extractStoragePath(url) {
-  const marker = `/${IMAGE_BUCKET}/`;
-  const idx = url.indexOf(marker);
-  return idx >= 0 ? url.slice(idx + marker.length) : null;
-}
 
+
+
+
+// formData.images mixes existing photo URLs (strings) and new File objects.
 export async function updateListing(id, formData) {
-  const { error: updateError } = await supabase
-    .from('listings')
-    .update({
-      title: formData.title,
-      description: formData.description,
-      price: Number(formData.price),
-      type: formData.type,
-      sharing: formData.sharing,
-      location: formData.location,
-      city: formData.city,
-      geom: `SRID=4326;POINT(${formData.longitude} ${formData.latitude})`,
-      amenities: formData.amenities || [],
-    })
-    .eq('id', id);
-  if (updateError) throw updateError;
-
+  const body = listingFormData(formData);
   if (formData.images) {
-    const { data: currentImages } = await supabase
-      .from('listing_images')
-      .select('url')
-      .eq('listing_id', id);
-
-    const keptUrls = formData.images.filter((img) => typeof img === 'string');
-    const newFiles = formData.images.filter((img) => img instanceof File);
-    const removedUrls = (currentImages || [])
-      .map((r) => r.url)
-      .filter((url) => !keptUrls.includes(url));
-
-    if (removedUrls.length) {
-      const paths = removedUrls.map(extractStoragePath).filter(Boolean);
-      if (paths.length) {
-        try {
-          await supabase.storage.from(IMAGE_BUCKET).remove(paths);
-        } catch (err) {
-          console.warn('Could not remove old images from storage:', err.message);
-        }
-      }
-    }
-
-    const uploadedUrls = newFiles.length ? await uploadListingImages(id, newFiles) : [];
-    const allUrls = [...keptUrls, ...uploadedUrls];
-
-    await supabase.from('listing_images').delete().eq('listing_id', id);
-    if (allUrls.length) {
-      const imageRows = allUrls.map((url, i) => ({ listing_id: id, url, sort_order: i }));
-      const { error: imgError } = await supabase.from('listing_images').insert(imageRows);
-      if (imgError) throw imgError;
+    const kept = formData.images.filter((img) => typeof img === 'string');
+    body.append('keptImages', JSON.stringify(kept));
+    for (const img of formData.images) {
+      if (img instanceof File) body.append('newImages', img);
     }
   }
-
-  return fetchListingById(id);
+  return apiPut(`/api/listings/${encodeURIComponent(id)}`, body);
 }
 
 // ------------------------------------------------------------
@@ -150,20 +75,7 @@ export async function updateListingStatus(id, newStatus) {
 }
 
 export async function deleteListing(id) {
-  try {
-    const { data: files } = await supabase.storage.from(IMAGE_BUCKET).list(id);
-    if (files?.length) {
-      const paths = files.map((f) => `${id}/${f.name}`);
-      await supabase.storage.from(IMAGE_BUCKET).remove(paths);
-    }
-  } catch (err) {
-    console.warn('Could not clean up listing images from storage:', err.message);
-  }
-
-  // listing_images, reviews, saved_listings, and inquiries all
-  // cascade-delete via the FK constraints in the schema.
-  const { error } = await supabase.from('listings').delete().eq('id', id);
-  if (error) throw error;
+  await apiDelete(`/api/listings/${encodeURIComponent(id)}`);
 }
 
 // ------------------------------------------------------------
