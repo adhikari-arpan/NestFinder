@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import supabase from './config/supabase.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
+import listingsRouter from './routes/listings.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -24,6 +25,8 @@ app.get('/api/health/db', async (req, res) => {
   if (error) throw error; // Express 5 sends this to errorHandler
   res.json({ database: 'connected', listings: count });
 });
+
+app.use('/api/listings', listingsRouter);
 
 // These go after all routes
 app.use(notFound);
