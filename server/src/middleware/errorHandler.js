@@ -17,7 +17,8 @@ export function errorHandler(err, req, res, next) {
   // Only show the message when the error was created on purpose with
   // httpError() (or by Express itself, e.g. invalid JSON). Anything else,
   // such as a database error, may reveal internals, so it becomes a 500.
-  if (err.expose && err.status && err.status < 500) {
+  if (err.expose && err.status) {
+    if (err.status >= 500) console.error(err.message);
     const body = { error: err.message };
     if (err.code) body.code = err.code;
     return res.status(err.status).json(body);

@@ -1,6 +1,7 @@
-// Talks to the Flask AI microservice for content-based room recommendations.
-
-const AI_SERVICE_URL = import.meta.env.VITE_AI_SERVICE_URL || 'http://localhost:5001';
+// AI room recommendations. The Express server forwards this request to the
+// Flask AI microservice (server/src/routes/ai.js), so the browser doesn't
+// need to know the AI service's address.
+import { apiPost } from './http';
 
 /**
  * @param {object} preferences - same shape as tenantPreferences in AppContext,
@@ -9,16 +10,6 @@ const AI_SERVICE_URL = import.meta.env.VITE_AI_SERVICE_URL || 'http://localhost:
  * @returns {Promise<Array<{id, matchScore, semanticScore}>>}
  */
 export async function fetchAIRecommendations(preferences) {
-    const res = await fetch(`${AI_SERVICE_URL}/recommend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(preferences),
-    });
-
-    if (!res.ok) {
-        throw new Error(`AI recommendation service returned ${res.status}`);
-    }
-
-    const data = await res.json();
+    const data = await apiPost('/api/recommend', preferences);
     return data.recommendations;
 }
