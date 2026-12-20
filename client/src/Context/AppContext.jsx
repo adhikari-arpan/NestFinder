@@ -168,17 +168,19 @@ export const AppContextProvider = ({ children }) => {
     });
     if (error) return { success: false, message: error.message };
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role, name, phone, email, avatar_url, is_verified, kyc_status, is_suspended")
-      .eq("id", data.user.id)
-      .single();
-
-    if (profile?.is_suspended) {
+    // The server checks the new session's token and returns the profile.
+    // Suspended accounts get a 403 with code ACCOUNT_SUSPENDED.
+    let profile;
+    try {
+      profile = await api.fetchMyProfile();
+    } catch (err) {
       await supabase.auth.signOut();
       return {
         success: false,
-        message: "Your account has been suspended. Contact support for help.",
+        message:
+          err.code === "ACCOUNT_SUSPENDED"
+            ? err.message
+            : "Could not load your profile. Please try again.",
       };
     }
 
@@ -207,12 +209,12 @@ export const AppContextProvider = ({ children }) => {
   // submission or admin review changes kyc_status/is_verified mid-session.
   const refreshCurrentUser = async () => {
     if (!currentUser) return;
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", currentUser.id)
-      .single();
-    if (profile) setCurrentUser((prev) => ({ ...prev, ...profile }));
+    try {
+      const profile = await api.fetchMyProfile();
+      setCurrentUser((prev) => ({ ...prev, ...profile }));
+    } catch (err) {
+      console.error("Failed to refresh profile:", err.message);
+    }
   };
 
   // Self-service "Edit Profile" — name/phone only, see api.updateOwnProfile.
@@ -301,11 +303,10 @@ export const AppContextProvider = ({ children }) => {
     // just typed. If confirmation IS required, session is null and they
     // genuinely can't be logged in yet.
     if (data.session) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role, name, phone, email, avatar_url, is_verified, kyc_status, is_suspended")
-        .eq("id", data.user.id)
-        .single();
+      const profile = await api.fetchMyProfile().catch((err) => {
+        console.error("Failed to load new profile:", err.message);
+        return null;
+      });
 
       setCurrentUser({ ...data.user, ...profile });
       pushNotification(
@@ -331,20 +332,21 @@ export const AppContextProvider = ({ children }) => {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) {
-        supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", session.user.id)
-          .single()
-          .then(({ data: profile }) => {
-            if (profile?.is_suspended) {
+        api
+          .fetchMyProfile()
+          .then((profile) => setCurrentUser({ ...session.user, ...profile }))
+          .catch((err) => {
+            if (err.code === "ACCOUNT_SUSPENDED" || err.status === 401) {
+              // Suspended, or the saved session is no longer valid
               supabase.auth.signOut();
               setCurrentUser(null);
             } else {
-              setCurrentUser({ ...session.user, ...profile });
+              // Server unreachable: keep the session, like before
+              console.error("Failed to load profile:", err.message);
+              setCurrentUser({ ...session.user });
             }
-            setAuthLoading(false);
-          });
+          })
+          .finally(() => setAuthLoading(false));
       } else {
         setAuthLoading(false);
       }

@@ -7,10 +7,22 @@ export function notFound(req, res) {
 // Express recognises an error handler because it takes 4 arguments.
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, next) {
+  // Upload errors from multer (file too large, too many files, ...)
+  if (err.name === 'MulterError') {
+    const message =
+      err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 5MB).' : err.message;
+    return res.status(400).json({ error: message });
+  }
+
+  // Only show the message when the error was created on purpose with
+  // httpError() (or by Express itself, e.g. invalid JSON). Anything else,
+  // such as a database error, may reveal internals, so it becomes a 500.
+  if (err.expose && err.status && err.status < 500) {
+    const body = { error: err.message };
+    if (err.code) body.code = err.code;
+    return res.status(err.status).json(body);
+  }
+
   console.error(err);
-  const status = err.status || 500;
-  res.status(status).json({
-    // Hide internal details (table names, SQL) for unexpected errors
-    error: status === 500 ? 'Something went wrong on the server.' : err.message,
-  });
+  res.status(500).json({ error: 'Something went wrong on the server.' });
 }
