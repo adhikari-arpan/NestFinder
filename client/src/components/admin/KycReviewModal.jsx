@@ -1,6 +1,5 @@
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { AppContext } from "../../Context/AppContext";
 import * as kycApi from "../../api/kycApi";
 import { MapContainer as LeafletMap, TileLayer, Marker } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -96,7 +95,6 @@ const DocPreview = ({ label, path, signedUrl }) => {
 // onClose(): close the modal
 // onReviewed(userId, newStatus): let the caller update its local list + toast
 export const KycReviewModal = ({ userId, userName, onClose, onReviewed }) => {
-  const { currentUser, pushNotification } = useContext(AppContext);
 
   const [kyc, setKyc] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -128,17 +126,8 @@ export const KycReviewModal = ({ userId, userName, onClose, onReviewed }) => {
     setSubmitting(true);
     setSubmitError("");
     try {
-      await kycApi.reviewKYC(kyc.id, decision, reason.trim(), currentUser.id);
-      await pushNotification(
-        userId,
-        decision === "approved"
-          ? "KYC Verification Approved"
-          : "KYC Verification Rejected",
-        decision === "approved"
-          ? "Your KYC submission has been approved. You can now post room listings."
-          : `Your KYC submission was rejected: "${reason.trim()}". Please update and resubmit.`,
-        "info",
-      );
+      // The server records who reviewed it and notifies the user.
+      await kycApi.reviewKYC(kyc.id, decision, reason.trim());
       onReviewed(userId, decision);
     } catch (err) {
       console.error("Failed to review KYC:", err.message);

@@ -11,6 +11,7 @@ import notificationsRouter from './routes/notifications.js';
 import inquiriesRouter from './routes/inquiries.js';
 import kycRouter from './routes/kyc.js';
 import paymentsRouter from './routes/payments.js';
+import adminRouter from './routes/admin.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -41,6 +42,7 @@ app.use('/api/notifications', notificationsRouter);
 app.use('/api/inquiries', inquiriesRouter);
 app.use('/api/kyc', kycRouter);
 app.use('/api/payments', paymentsRouter);
+app.use('/api/admin', adminRouter);
 
 // These go after all routes
 app.use(notFound);

@@ -1,8 +1,7 @@
 // src/api/paymentAPI.js
 // Data access layer for payments, screenshot proof uploads, and admin verification
 
-import supabase from "../../db/supabaseClient";
-import { apiGet, apiPost } from "./http";
+import { apiGet, apiPost, apiPatch } from "./http";
 
 const LOCAL_STORAGE_KEY = "nestfinder_payments_cache";
 
@@ -62,70 +61,22 @@ export async function submitPaymentProof({
 // Fetch all payments (Admin dashboard view)
 // ------------------------------------------------------------
 export async function fetchAllPayments() {
-  const { data, error } = await supabase
-    .from("payments")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw new Error(error.message || "Could not load payments.");
-  }
-
-  return data || [];
+  return apiGet("/api/admin/payments");
 }
 
 // ------------------------------------------------------------
 // Update Payment Status (Admin action: approve / reject)
 // ------------------------------------------------------------
+// Admin action: approve / reject. Returns the updated payment row so the
+// dashboard can grant access with the real target_location/radius/user_id.
+// The server also notifies the tenant.
 export async function updatePaymentStatus(paymentId, status, adminNotes = "") {
-  const approvedAt = status === "approved" ? new Date().toISOString() : null;
+  const data = await apiPatch(`/api/admin/payments/${encodeURIComponent(paymentId)}`, {
+    status,
+    adminNotes,
+  });
 
-  // .select().single() returns the updated row so the caller (admin
-  // dashboard) gets the real target_location/target_radius/user_id to grant
-  // access with, instead of relying on the admin's own (almost always
-  // empty, since admins don't submit payments) local cache to look it up.
-  const { data, error } = await supabase
-    .from("payments")
-    .update({
-      status,
-      admin_notes: adminNotes,
-      approved_at: approvedAt,
-    })
-    .eq("id", paymentId)
-    .select()
-    .single();
-
-  if (error || !data) {
-    throw new Error(
-      error?.message || "Could not update this payment. Please try again.",
-    );
-  }
-
-  const localPayments = getLocalPayments().map((p) =>
-    p.id === paymentId ? data : p,
-  );
-  saveLocalPayments(localPayments);
-
-  if (data.user_id) {
-    try {
-      const isApproved = status === "approved";
-      const isListingFee = data.payment_type === "landlord_listing";
-      const message = isApproved
-        ? isListingFee
-          ? `Your listing fee of Rs. ${data.amount} was verified — your listing is now live!`
-          : `Your payment of Rs. ${data.amount} for ${data.target_radius >= 1000 ? data.target_radius / 1000 + "km" : data.target_radius + "m"} room access was verified and approved! Access unlocked for 48 hours.`
-        : `Your payment proof was rejected. Reason: ${adminNotes || "Receipt unreadable or invalid."}`;
-      await supabase.from("notifications").insert({
-        user_id: data.user_id,
-        title: isApproved ? "Payment Approved! 🎉" : "Payment Proof Rejected",
-        message,
-        type: isApproved ? "payment" : "warning",
-      });
-    } catch (err) {
-      console.warn("Tenant notification insert error:", err.message);
-    }
-  }
-
+  saveLocalPayments(getLocalPayments().map((p) => (p.id === paymentId ? data : p)));
   return data;
 }
 

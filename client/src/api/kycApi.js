@@ -1,12 +1,10 @@
 // src/api/kycApi.js
-// Data access layer for the KYC verification feature. Follows the same
-// conventions as listingsapi.js: supabase.from(...), throw raw error,
-// return plain data shapes.
+// KYC verification feature: calls the Express API (server/src/routes/kyc.js
+// and the admin routes). validateKycFile gives instant feedback in the form;
+// the server checks the files again.
 
-import supabase from '../../db/supabaseClient';
-import { apiGet, apiPost } from './http';
+import { apiGet, apiPost, apiPatch } from './http';
 
-const KYC_BUCKET = 'kyc-documents';
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 const MAX_SIZE_MB = 5;
 
@@ -39,55 +37,14 @@ export async function fetchMyKYC() {
   return apiGet('/api/kyc/me');
 }
 
-const SIGNED_URL_TTL_SECONDS = 300;
-
-async function signPath(path) {
-  if (!path) return null;
-  const { data, error } = await supabase.storage
-    .from(KYC_BUCKET)
-    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
-  if (error) throw error;
-  return data.signedUrl;
-}
-
-// Admin detail view: fetch a landlord's KYC row plus signed URLs for
-// each uploaded document.
+// Admin detail view: a landlord's KYC row plus short-lived signed URLs for
+// each private document, created by the server.
 export async function fetchKYCByUserId(userId) {
-  const { data, error } = await supabase
-    .from('kyc_verifications')
-    .select('*')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) return null;
-
-  const [document_front_signed_url, document_back_signed_url, utility_bill_signed_url, selfie_signed_url] =
-    await Promise.all([
-      signPath(data.document_front_url),
-      signPath(data.document_back_url),
-      signPath(data.utility_bill_url),
-      signPath(data.selfie_url),
-    ]);
-
-  return {
-    ...data,
-    document_front_signed_url,
-    document_back_signed_url,
-    utility_bill_signed_url,
-    selfie_signed_url,
-  };
+  return apiGet(`/api/admin/kyc/${encodeURIComponent(userId)}`);
 }
 
-// decision: 'approved' | 'rejected'
-export async function reviewKYC(kycId, decision, reason, adminId) {
-  const { error } = await supabase
-    .from('kyc_verifications')
-    .update({
-      status: decision,
-      rejection_reason: decision === 'rejected' ? reason : null,
-      reviewed_by: adminId,
-      reviewed_at: new Date().toISOString(),
-    })
-    .eq('id', kycId);
-  if (error) throw error;
+// decision: 'approved' | 'rejected'. adminId is no longer sent: the server
+// records the reviewer from the token and notifies the user.
+export async function reviewKYC(kycId, decision, reason) {
+  await apiPatch(`/api/admin/kyc/${encodeURIComponent(kycId)}`, { decision, reason });
 }

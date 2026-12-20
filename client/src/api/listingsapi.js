@@ -1,8 +1,7 @@
 // src/api/listingsApi.js
-// Data access layer — keeps all Supabase query/shape logic out of AppContext.
-// Every function returns data already reshaped to match the exact JS shape
+// Data access layer: every function calls the Express API (see server/src/routes)
+// and keeps the same name and return shape AppContext and the pages expect.
 
-import supabase from '../../db/supabaseClient';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from './http';
 
 // ------------------------------------------------------------
@@ -57,15 +56,10 @@ export async function updateListing(id, formData) {
 // ------------------------------------------------------------
 // Moderation (admin dashboard)
 // ------------------------------------------------------------
+// Admin only. Verifying re-stamps verified_at on the server, which restarts
+// the listing's 7-day visibility window (see listingLifecycle.js).
 export async function updateListingStatus(id, newStatus) {
-  // Re-stamping verified_at every time a listing (re-)becomes verified
-  // restarts its 7-day tenant-visibility window — see listingLifecycle.js.
-  const updates = { status: newStatus };
-  if (newStatus === 'verified') {
-    updates.verified_at = new Date().toISOString();
-  }
-  const { error } = await supabase.from('listings').update(updates).eq('id', id);
-  if (error) throw error;
+  await apiPatch(`/api/admin/listings/${encodeURIComponent(id)}/status`, { status: newStatus });
 }
 
 export async function deleteListing(id) {
@@ -133,25 +127,12 @@ export async function clearAllNotifications() {
 // Admin: users
 // ------------------------------------------------------------
 export async function fetchAllUsers() {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, role, name, phone, email, is_verified, kyc_status, is_suspended')
-    .order('name', { ascending: true });
-  if (error) throw error;
-  return data;
+  return apiGet('/api/admin/users');
 }
 
-// Goes through the admin_set_user_suspended RPC (SECURITY DEFINER) rather
-// than a plain table update — profiles' RLS only allows a user to edit
-// their own row, so a direct update to someone else's row would silently
-// affect zero rows instead of erroring. See
-// supabase/migrations/20260804_admin_set_user_suspended_rpc.sql.
+// The server checks the caller is an admin before changing anything.
 export async function setUserSuspended(userId, suspended) {
-  const { error } = await supabase.rpc('admin_set_user_suspended', {
-    target_user_id: userId,
-    suspended,
-  });
-  if (error) throw error;
+  await apiPatch(`/api/admin/users/${encodeURIComponent(userId)}/suspension`, { suspended });
 }
 
 // ------------------------------------------------------------
